@@ -1,0 +1,62 @@
+name: Build Admin APK
+
+on:
+  workflow_dispatch:   # Run manually from GitHub website
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Backup custom files
+        run: |
+          mkdir -p /tmp/custom
+          cp -r lib /tmp/custom/
+          cp pubspec.yaml /tmp/custom/
+
+      - name: Create Flutter project structure
+        run: |
+          flutter create --platforms=android . --project-name admin_app --org com.business.admin
+          # Put our real code back
+          rm -rf lib
+          cp -r /tmp/custom/lib .
+          cp /tmp/custom/pubspec.yaml .
+
+      - name: Add Internet permission
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "android.permission.INTERNET" $MANIFEST; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>
+    <application|' $MANIFEST
+          fi
+          # Also set a nice label
+          if [ "admin_app" = "admin_app" ]; then
+            sed -i 's|android:label=".*"|android:label="Business Admin"|' $MANIFEST
+          else
+            sed -i 's|android:label=".*"|android:label="Sales App"|' $MANIFEST
+          fi
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Admin-App-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
